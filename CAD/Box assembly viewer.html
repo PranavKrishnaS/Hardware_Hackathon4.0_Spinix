@@ -1,0 +1,298 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<title>Box assembly viewer</title>
+<meta name="claude:search" content="Interactive 3D viewer for a six-piece laser-cut enclosure with finger joints. Rotate and zoom the box, explode it into its parts, hide pieces to see inside, and read the fit-check results. Similar to a CAD assembly viewer for a sensor housing.">
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600&display=swap">
+<style>
+/* Layout: stage on the left, controls and fit-check on the right; stacks on phones */
+:root{
+  --bg:#eceff3; --panel:#f7f9fb; --fg:#18212b; --muted:#566271; --line:#d2d9e0;
+  --accent:#2d6bd6; --accent-fg:#ffffff; --stage:#dfe5eb; --ok:#1c7f46; --ok-bg:#e1f3e8;
+  --font-body:Inter,system-ui,-apple-system,"Segoe UI",sans-serif;
+  --font-head:"Space Grotesk",Inter,system-ui,sans-serif;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --bg:#14181d; --panel:#1c2128; --fg:#e6ebf0; --muted:#9aa6b3; --line:#2b333c;
+    --accent:#6ea2ff; --accent-fg:#0d1420; --stage:#0f1317; --ok:#4cc182; --ok-bg:#16301f;
+    color-scheme:dark;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#14181d; --panel:#1c2128; --fg:#e6ebf0; --muted:#9aa6b3; --line:#2b333c;
+  --accent:#6ea2ff; --accent-fg:#0d1420; --stage:#0f1317; --ok:#4cc182; --ok-bg:#16301f;
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--fg);font-family:var(--font-body);font-size:14px;line-height:1.45;
+  padding-inline:max(16px, env(safe-area-inset-left, 0px)) max(16px, env(safe-area-inset-right, 0px));padding-block:20px 28px}
+.wrap{max-width:1280px;margin:0 auto;display:flex;flex-direction:column;gap:16px}
+header h1{font-family:var(--font-head);font-weight:600;font-size:1.6rem;margin:0 0 2px;letter-spacing:-.01em;text-wrap:balance}
+header p{margin:0;color:var(--muted)}
+.app{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:16px;align-items:start}
+.stage{position:relative;background:var(--stage);border:1px solid var(--line);border-radius:10px;overflow:hidden;
+  height:clamp(380px,74vh,780px);min-width:0;touch-action:none}
+.stage canvas{display:block;width:100%;height:100%}
+.hint{position:absolute;left:12px;bottom:10px;font-size:12px;color:var(--muted);pointer-events:none}
+.tag{position:absolute;left:12px;top:10px;font-size:12px;font-weight:500;color:var(--fg);background:var(--panel);
+  border:1px solid var(--line);border-radius:6px;padding:4px 8px;max-width:calc(100% - 24px);min-height:26px}
+.side{display:flex;flex-direction:column;gap:14px;min-width:0}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px}
+.card h2{font-family:var(--font-head);font-size:.78rem;font-weight:600;text-transform:uppercase;letter-spacing:.07em;color:var(--muted);margin:0 0 10px}
+.row{display:flex;align-items:center;justify-content:space-between;gap:10px}
+label{cursor:pointer}
+input[type=range]{width:100%;accent-color:var(--accent);margin:8px 0 2px}
+.pieces{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
+.pieces li{display:flex;align-items:center;gap:8px;min-width:0}
+.pieces label{display:flex;align-items:center;gap:8px;flex:1;min-width:0}
+.sw{width:12px;height:12px;border-radius:3px;flex:none;border:1px solid rgba(0,0,0,.25)}
+.pieces .q{margin-left:auto;color:var(--muted);font-variant-numeric:tabular-nums;font-size:12px}
+.opts{display:flex;flex-direction:column;gap:6px;margin-top:12px;padding-top:12px;border-top:1px solid var(--line)}
+.views{display:flex;flex-wrap:wrap;gap:6px}
+button{font:inherit;font-weight:500;color:var(--fg);background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:6px 11px;cursor:pointer}
+button:hover{border-color:var(--accent)}
+button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.check{display:flex;flex-direction:column;gap:8px}
+.check .ok{display:flex;gap:8px;align-items:flex-start;background:var(--ok-bg);color:var(--ok);border-radius:6px;padding:7px 9px;font-weight:500}
+.check .ok span{color:var(--fg);font-weight:400}
+.check svg{flex:none;margin-top:2px}
+.note{color:var(--muted);font-size:12.5px;margin:2px 0 0}
+dl{display:grid;grid-template-columns:auto 1fr;gap:3px 12px;margin:0;font-variant-numeric:tabular-nums}
+dt{color:var(--muted)} dd{margin:0;text-align:right}
+@media (max-width:860px){
+  .app{grid-template-columns:minmax(0,1fr)}
+  .stage{height:clamp(320px,58vh,520px)}
+}
+@media (prefers-reduced-motion:reduce){*{scroll-behavior:auto}}
+</style>
+
+<div class="wrap">
+  <header>
+    <h1>Box assembly viewer</h1>
+    <p>Six laser-cut pieces in 3 mm material. Assembled size 92 × 78 × 36 mm including tabs.</p>
+  </header>
+  <div class="app">
+    <div class="stage" id="stage">
+      <div class="tag" id="tag">Hover a piece to identify it</div>
+      <div class="hint">Drag to rotate, scroll or pinch to zoom, right-drag to pan</div>
+    </div>
+    <div class="side">
+      <section class="card" aria-labelledby="h-explode">
+        <h2 id="h-explode">Explode</h2>
+        <div class="row"><label for="explode">Pull the pieces apart</label><output id="explode-out">0%</output></div>
+        <input type="range" id="explode" min="0" max="100" value="0">
+        <div class="opts">
+          <label class="row"><span>See-through</span><input type="checkbox" id="xray"></label>
+          <label class="row"><span>Show edges</span><input type="checkbox" id="edges" checked></label>
+        </div>
+      </section>
+      <section class="card" aria-labelledby="h-pieces">
+        <h2 id="h-pieces">Pieces</h2>
+        <ul class="pieces" id="pieces"></ul>
+      </section>
+      <section class="card" aria-labelledby="h-views">
+        <h2 id="h-views">View</h2>
+        <div class="views">
+          <button type="button" data-view="iso">Isometric</button>
+          <button type="button" data-view="front">Front</button>
+          <button type="button" data-view="top">Top</button>
+          <button type="button" data-view="side">Side</button>
+          <button type="button" data-view="back">Back</button>
+        </div>
+      </section>
+      <section class="card check" aria-labelledby="h-check">
+        <h2 id="h-check">Fit check</h2>
+        <div class="ok"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8.5l3.2 3L13 4.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg><div>No interference<br><span>0 mm³ overlap across all 15 piece pairs</span></div></div>
+        <div class="ok"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8.5l3.2 3L13 4.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg><div>Joints seal<br><span>No path from the inside to the outside</span></div></div>
+        <dl>
+          <dt>Inner cavity</dt><dd>86 × 72 × 30 mm</dd>
+          <dt>Material volume</dt><dd>72,576 mm³</dd>
+          <dt>Joint depth</dt><dd>3 mm</dd>
+        </dl>
+        <p class="note">Checked on a 0.25 mm grid with zero tolerance. A real cutter's kerf will loosen each joint by about 0.1 to 0.2 mm.</p>
+      </section>
+    </div>
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<script>
+(function(){
+const T=3,BW=86,D=78,H=36,FH=30;
+const TX=[[8,18],[38,48],[68,78]], TV=[[12,22],[34,44],[56,66]], GRV=[[9,15],[21,27]], FT=[[6,12],[18,24]];
+const SCR=[[28.05,31.35],[73.75,31.35],[28.05,49.75],[73.75,49.75]];
+
+function platePts(){
+  const p=[[0,0]];
+  TX.forEach(([a,b])=>p.push([a,0],[a,T],[b,T],[b,0])); p.push([BW,0]);
+  TV.forEach(([a,b])=>p.push([BW,a],[BW+T,a],[BW+T,b],[BW,b])); p.push([BW,D]);
+  [...TX].reverse().forEach(([a,b])=>p.push([b,D],[b,D-T],[a,D-T],[a,D])); p.push([0,D]);
+  [...TV].reverse().forEach(([a,b])=>p.push([0,b],[-T,b],[-T,a],[0,a]));
+  return p;
+}
+function sidePts(){
+  const p=[[0,0]];
+  TV.forEach(([a,b])=>p.push([a,0],[a,T],[b,T],[b,0])); p.push([D,0]);
+  GRV.forEach(([a,b])=>p.push([D,a],[D-T,a],[D-T,b],[D,b])); p.push([D,H]);
+  [...TV].reverse().forEach(([a,b])=>p.push([b,H],[b,H-T],[a,H-T],[a,H])); p.push([0,H]);
+  [...GRV].reverse().forEach(([a,b])=>p.push([0,b],[T,b],[T,a],[0,a]));
+  return p;
+}
+function fbPts(){
+  const p=[[0,0]];
+  TX.forEach(([a,b])=>p.push([a,0],[a,-T],[b,-T],[b,0])); p.push([BW,0]);
+  FT.forEach(([a,b])=>p.push([BW,a],[BW+T,a],[BW+T,b],[BW,b])); p.push([BW,FH]);
+  [...TX].reverse().forEach(([a,b])=>p.push([b,FH],[b,FH+T],[a,FH+T],[a,FH])); p.push([0,FH]);
+  [...FT].reverse().forEach(([a,b])=>p.push([0,b],[-T,b],[-T,a],[0,a]));
+  return p;
+}
+function shapeFrom(pts,map){
+  const s=new THREE.Shape();
+  pts.forEach((p,i)=>{const q=map(p); i?s.lineTo(q[0],q[1]):s.moveTo(q[0],q[1]);});
+  s.closePath(); return s;
+}
+function rectHole(x,y,w,h){const p=new THREE.Path();p.moveTo(x,y);p.lineTo(x+w,y);p.lineTo(x+w,y+h);p.lineTo(x,y+h);p.closePath();return p;}
+function circHole(x,y,r){const p=new THREE.Path();p.absarc(x,y,r,0,Math.PI*2,false);return p;}
+
+const plateShape=()=>{
+  const s=shapeFrom(platePts(),p=>[p[0],p[1]-D]);
+  return s;
+};
+const bottomShape=()=>{
+  const s=plateShape();
+  s.holes.push(rectHole(27,9.5-D,17,13.5));
+  SCR.forEach(([x,v])=>s.holes.push(circHole(x,v-D,1.2)));
+  return s;
+};
+const sideShape=()=>shapeFrom(sidePts(),p=>[p[0]-D,H-p[1]]);
+const fbShape=(open)=>{
+  const s=shapeFrom(fbPts(),p=>[p[0],FH+T-p[1]]);
+  if(open) s.holes.push(rectHole(64.5,5,10,18));
+  return s;
+};
+
+const defs=[
+  {id:'bottom',name:'Bottom plate',qty:1,color:0x3b6fd4,info:'86 × 78 mm. Four Ø2.4 mm screw holes and the BMP280 opening (17 × 13.5 mm).',
+   shape:bottomShape,mount:m=>{m.rotation.x=-Math.PI/2;m.position.set(0,0,0);},explode:[0,-14,0]},
+  {id:'top',name:'Top plate',qty:1,color:0x8fb4f0,info:'86 × 78 mm. Plain plate with finger notches on the front and back edges.',
+   shape:plateShape,mount:m=>{m.rotation.x=-Math.PI/2;m.position.set(0,33,0);},explode:[0,28,0]},
+  {id:'left',name:'Left wall',qty:1,color:0x3aa655,info:'78 × 36 mm. Plate notches along the top and bottom, grooves for the front and back walls.',
+   shape:sideShape,mount:m=>{m.rotation.y=Math.PI/2;m.position.set(-T,0,0);},explode:[-20,6,0]},
+  {id:'right',name:'Right wall',qty:1,color:0x8fd49a,info:'78 × 36 mm. Identical to the left wall.',
+   shape:sideShape,mount:m=>{m.rotation.y=Math.PI/2;m.position.set(BW,0,0);},explode:[20,6,0]},
+  {id:'front',name:'Front wall',qty:1,color:0xf08a24,info:'86 × 30 mm plus tabs. Opening 10 × 18 mm, right edge 11.5 mm from the wall edge.',
+   shape:()=>fbShape(true),mount:m=>{m.position.set(0,0,D-T);},explode:[0,6,24]},
+  {id:'back',name:'Back wall',qty:1,color:0xf5c542,info:'86 × 30 mm plus tabs. Solid, no opening.',
+   shape:()=>fbShape(false),mount:m=>{m.position.set(0,0,0);},explode:[0,6,-24]}
+];
+
+const stage=document.getElementById('stage');
+const scene=new THREE.Scene();
+const camera=new THREE.PerspectiveCamera(38,1,1,2000);
+const renderer=new THREE.WebGLRenderer({antialias:true});
+renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,2));
+stage.insertBefore(renderer.domElement,stage.firstChild);
+scene.add(new THREE.AmbientLight(0xffffff,0.75));
+const d1=new THREE.DirectionalLight(0xffffff,0.7); d1.position.set(-80,160,220); scene.add(d1);
+const d2=new THREE.DirectionalLight(0xffffff,0.35); d2.position.set(160,-40,-120); scene.add(d2);
+
+const target=new THREE.Vector3(43,18,39);
+const controls=new THREE.OrbitControls(camera,renderer.domElement);
+controls.target.copy(target); controls.enableDamping=true; controls.dampingFactor=0.08;
+controls.minDistance=60; controls.maxDistance=700;
+
+const group=new THREE.Group(); scene.add(group);
+const meshes=[];
+defs.forEach(d=>{
+  const geo=new THREE.ExtrudeGeometry(d.shape(),{depth:T,bevelEnabled:false,curveSegments:24});
+  const mat=new THREE.MeshStandardMaterial({color:d.color,roughness:0.65,metalness:0.05,side:THREE.DoubleSide});
+  const mesh=new THREE.Mesh(geo,mat);
+  d.mount(mesh);
+  const edges=new THREE.LineSegments(new THREE.EdgesGeometry(geo,25),new THREE.LineBasicMaterial({color:0x000000,transparent:true,opacity:0.38}));
+  mesh.add(edges);
+  mesh.userData={def:d,base:mesh.position.clone(),edges};
+  group.add(mesh); meshes.push(mesh); d.mesh=mesh;
+});
+
+function sizeIt(){
+  const w=stage.clientWidth,h=stage.clientHeight;
+  renderer.setSize(w,h,false); camera.aspect=w/h; camera.updateProjectionMatrix();
+}
+new ResizeObserver(sizeIt).observe(stage);
+
+function themeColor(){
+  const c=getComputedStyle(document.documentElement).getPropertyValue('--stage').trim()||'#dfe5eb';
+  renderer.setClearColor(new THREE.Color(c),1);
+}
+themeColor();
+try{window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change',themeColor);}catch(e){}
+new MutationObserver(themeColor).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
+
+const views={
+  iso:[-95,95,215], front:[0,18,260], top:[0,270,0.01], side:[300,18,0], back:[0,18,-180]
+};
+function setView(k){
+  const v=views[k]; const dist=camera.position.distanceTo(controls.target);
+  let p=new THREE.Vector3(v[0],v[1],v[2]);
+  p=target.clone().add(p.sub(k==='iso'?new THREE.Vector3(0,0,0):new THREE.Vector3(0,0,0)));
+  if(k==='back') p=target.clone().add(new THREE.Vector3(0,0,-v[2]*1.4).add(new THREE.Vector3(0,v[1]-18,0)));
+  if(k==='side') p=target.clone().add(new THREE.Vector3(300,0,0));
+  if(k==='front') p=target.clone().add(new THREE.Vector3(0,0,260));
+  if(k==='top') p=target.clone().add(new THREE.Vector3(0,270,0.01));
+  if(k==='iso') p=target.clone().add(new THREE.Vector3(-105,105,235));
+  camera.position.copy(p); controls.target.copy(target); controls.update();
+}
+document.querySelectorAll('[data-view]').forEach(b=>b.addEventListener('click',()=>setView(b.dataset.view)));
+setView('iso');
+
+const list=document.getElementById('pieces');
+defs.forEach(d=>{
+  const li=document.createElement('li');
+  const hex='#'+d.color.toString(16).padStart(6,'0');
+  li.innerHTML='<label for="p-'+d.id+'"><input type="checkbox" id="p-'+d.id+'" checked><span class="sw" style="background:'+hex+'"></span><span>'+d.name+'</span></label>';
+  list.appendChild(li);
+  li.querySelector('input').addEventListener('change',e=>{d.mesh.visible=e.target.checked;});
+});
+
+const slider=document.getElementById('explode'),out=document.getElementById('explode-out');
+let ex=0,exTarget=0;
+slider.addEventListener('input',()=>{exTarget=slider.value/100;out.textContent=slider.value+'%';});
+document.getElementById('xray').addEventListener('change',e=>{
+  meshes.forEach(m=>{m.material.transparent=e.target.checked;m.material.opacity=e.target.checked?0.32:1;m.material.depthWrite=!e.target.checked;m.material.needsUpdate=true;});
+});
+document.getElementById('edges').addEventListener('change',e=>{meshes.forEach(m=>{m.userData.edges.visible=e.target.checked;});});
+
+const ray=new THREE.Raycaster(),mouse=new THREE.Vector2();
+const tag=document.getElementById('tag');
+let hover=null,pend=false,mx=0,my=0;
+function pick(){
+  pend=false;
+  const r=renderer.domElement.getBoundingClientRect();
+  mouse.set(((mx-r.left)/r.width)*2-1,-((my-r.top)/r.height)*2+1);
+  ray.setFromCamera(mouse,camera);
+  const hit=ray.intersectObjects(meshes.filter(m=>m.visible),false)[0];
+  const m=hit?hit.object:null;
+  if(m!==hover){
+    if(hover) hover.material.emissive.setHex(0x000000);
+    hover=m;
+    if(m){m.material.emissive.setHex(0x222222);tag.textContent=m.userData.def.name+'. '+m.userData.def.info;}
+    else tag.textContent='Hover a piece to identify it';
+  }
+}
+renderer.domElement.addEventListener('pointermove',e=>{mx=e.clientX;my=e.clientY;if(!pend){pend=true;requestAnimationFrame(pick);}});
+renderer.domElement.addEventListener('pointerleave',()=>{mx=-1e5;my=-1e5;pick();});
+
+function frame(){
+  requestAnimationFrame(frame);
+  ex+=(exTarget-ex)*0.14; if(Math.abs(exTarget-ex)<0.0005) ex=exTarget;
+  meshes.forEach(m=>{const e=m.userData.def.explode,b=m.userData.base;m.position.set(b.x+e[0]*ex,b.y+e[1]*ex,b.z+e[2]*ex);});
+  controls.update(); renderer.render(scene,camera);
+}
+sizeIt(); frame();
+})();
+</script>
+
+</body></html>

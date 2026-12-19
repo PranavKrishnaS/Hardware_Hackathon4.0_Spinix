@@ -1,0 +1,428 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Glyph C5 Monitor</title>
+<style>
+:root{
+  --bg:#0f1318;--panel:#171d25;--panel2:#1e2631;--line:#2a3441;--text:#e6ebf2;--mute:#8a97a8;
+  --ok:#2ecc71;--info:#3aa0ff;--warn:#f5a623;--crit:#ff4d4f;--accent:#4cc9f0;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:15px/1.45 system-ui,Segoe UI,Roboto,sans-serif}
+header{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;padding:14px 20px;background:var(--panel);border-bottom:1px solid var(--line);position:sticky;top:0;z-index:5}
+h1{font-size:18px;margin:0;display:flex;align-items:center;gap:10px}
+.dot{width:10px;height:10px;border-radius:50%;background:var(--mute);display:inline-block}
+.dot.on{background:var(--ok);box-shadow:0 0 8px var(--ok)}
+.dot.busy{background:var(--warn)}
+.conn{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+select,input,button{font:inherit;color:var(--text);background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:7px 10px}
+input[type=checkbox]{width:auto}
+button{cursor:pointer}
+button:hover{border-color:var(--accent)}
+button.primary{background:var(--accent);color:#06222b;border-color:var(--accent);font-weight:600}
+button.danger{background:var(--crit);border-color:var(--crit);color:#fff;font-weight:600}
+button:disabled{opacity:.5;cursor:not-allowed}
+main{max-width:1200px;margin:0 auto;padding:18px;display:grid;gap:18px}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:18px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px;position:relative;overflow:hidden}
+.card::before{content:"";position:absolute;left:0;top:0;bottom:0;width:5px;background:var(--c,var(--ok))}
+.card h2{margin:0 0 4px;font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:var(--mute)}
+.val{font-size:46px;font-weight:700;line-height:1.1}
+.val small{font-size:18px;color:var(--mute);font-weight:500;margin-left:6px}
+.pill{display:inline-block;padding:3px 12px;border-radius:99px;font-size:13px;font-weight:700;color:#06121a;background:var(--c,var(--ok))}
+.msg{margin:8px 0 6px;min-height:22px}
+.sub{color:var(--mute);font-size:13px;min-height:18px}
+canvas{width:100%;height:90px;margin-top:8px;display:block}
+.spin{display:inline-block;width:26px;height:26px;border:3px solid var(--mute);border-top-color:var(--accent);border-radius:50%;vertical-align:middle;margin-right:8px}
+.spin.run{animation:sp 1s linear infinite}
+@keyframes sp{to{transform:rotate(360deg)}}
+section.panel{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px}
+section.panel>h2{margin:0 0 12px;font-size:16px}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:end}
+label{display:flex;flex-direction:column;font-size:12px;color:var(--mute);gap:3px}
+.tabs{display:flex;gap:6px;margin-bottom:12px}
+.tabs button.act{background:var(--accent);color:#06222b;border-color:var(--accent);font-weight:600}
+.th{display:grid;grid-template-columns:110px 120px 1fr auto 36px;gap:8px;margin-bottom:8px;align-items:center}
+.th input[type=text]{width:100%}
+.th input[type=number]{width:100%}
+.th .sd{display:flex;gap:4px;align-items:center;font-size:12px;color:var(--mute);white-space:nowrap}
+.hint{color:var(--mute);font-size:12.5px;margin:8px 0 0}
+#log{background:#0a0d11;border:1px solid var(--line);border-radius:8px;height:140px;overflow:auto;padding:8px;font:12px/1.4 ui-monospace,Consolas,monospace;color:#9fb0c3}
+.sdbar{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+#sdstate{font-weight:700}
+#toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:#000c;border:1px solid var(--line);padding:10px 16px;border-radius:10px;display:none;z-index:20}
+dialog{background:var(--panel);color:var(--text);border:1px solid var(--crit);border-radius:14px;padding:20px;max-width:380px}
+dialog::backdrop{background:#000a}
+@media(max-width:700px){.th{grid-template-columns:1fr 1fr}.th .msgc{grid-column:1/-1}}
+</style>
+</head>
+<body>
+<header>
+  <h1><span id="dot" class="dot"></span> Glyph C5 Monitor <span id="status" style="font-size:13px;color:var(--mute);font-weight:400">Disconnected</span></h1>
+  <div class="conn">
+    <select id="mode">
+      <option value="ws">WiFi (WebSocket)</option>
+    </select>
+    <input id="host" placeholder="Device IP e.g. 192.168.4.1" size="22">
+    <button id="btnConn" class="primary">Connect</button>
+  </div>
+</header>
+
+<main>
+  <div class="cards">
+    <div class="card" id="c-vib">
+      <h2>Vibration · MPU6050 (FFT peak)</h2>
+      <div class="val"><span id="v-vib">--</span><small>Hz</small></div>
+      <span class="pill" id="p-vib">No data</span>
+      <div class="msg" id="m-vib"></div>
+      <div class="sub" id="s-vib"></div>
+      <canvas id="g-vib" width="500" height="90"></canvas>
+    </div>
+    <div class="card" id="c-temp">
+      <h2>Temperature · BMP280</h2>
+      <div class="val"><span id="v-temp">--</span><small>°C</small></div>
+      <span class="pill" id="p-temp">No data</span>
+      <div class="msg" id="m-temp"></div>
+      <div class="sub" id="s-temp"></div>
+      <canvas id="g-temp" width="500" height="90"></canvas>
+    </div>
+    <div class="card" id="c-rpm">
+      <h2>Rotation · HW-040 encoder</h2>
+      <div class="val"><span id="v-rpm">--</span><small>RPM</small></div>
+      <span class="pill" id="p-rpm">No data</span>
+      <div class="msg" id="m-rpm"></div>
+      <div class="sub"><span class="spin" id="spin"></span><span id="s-rpm">Direction: --</span></div>
+      <canvas id="g-rpm" width="500" height="90"></canvas>
+    </div>
+  </div>
+
+  <section class="panel">
+    <h2>Vibration analysis (MPU6050)</h2>
+    <div class="row">
+      <label>Sampling rate (Hz)<input type="number" id="fs" min="100" max="2000" step="50" value="1000"></label>
+      <label>Window min (Hz)<input type="number" id="fmin" min="1" step="1" value="5"></label>
+      <label>Window max (Hz)<input type="number" id="fmax" step="1" value="400"></label>
+      <button id="btnFft" class="primary">Send to device</button>
+    </div>
+    <p class="hint" id="fftHint"></p>
+  </section>
+
+  <section class="panel">
+    <h2>Thresholds &amp; messages</h2>
+    <div class="tabs" id="tabs"></div>
+    <div id="thEditor"></div>
+    <div class="row" style="margin-top:6px">
+      <button id="btnAdd">+ Add threshold</button>
+      <button id="btnSave" class="primary">Save &amp; send all to device</button>
+      <button id="btnDefaults">Reset to defaults</button>
+    </div>
+    <p class="hint">Up to 5 thresholds per sensor. A threshold is active when the reading is ≥ its value; the highest active one wins. “Shutdown” makes the device shut the system down automatically when that threshold is reached (RPM uses absolute speed).</p>
+  </section>
+
+  <section class="panel">
+    <h2>System control</h2>
+    <div class="sdbar">
+      <button id="btnShutdown" class="danger">Shut down system (GPIO HIGH)</button>
+      <button id="btnRelease">Release (GPIO LOW)</button>
+      <span>State: <span id="sdstate">unknown</span></span>
+    </div>
+  </section>
+
+  <section class="panel">
+    <h2>Log</h2>
+    <div id="log"></div>
+  </section>
+</main>
+
+<dialog id="dlg">
+  <h3 style="margin-top:0">Shut down the system?</h3>
+  <p>This sends a HIGH signal to the shutdown GPIO on the ESP32-C5.</p>
+  <div class="row" style="justify-content:flex-end">
+    <button id="dlgNo">Cancel</button><button id="dlgYes" class="danger">Shut down</button>
+  </div>
+</dialog>
+<div id="toast"></div>
+
+<script>
+"use strict";
+const $ = s => document.querySelector(s);
+const NUS = '6e400001-b5a9-f393-e0a9-e50e24dcca9e';
+const NUS_RX = '6e400002-b5a9-f393-e0a9-e50e24dcca9e'; // browser writes here
+const NUS_TX = '6e400003-b5a9-f393-e0a9-e50e24dcca9e'; // device notifies here
+const SENS = {
+  vib:  {name:'Vibration',   unit:'Hz',  dec:1},
+  temp: {name:'Temperature', unit:'°C',  dec:1},
+  rpm:  {name:'RPM',         unit:'RPM', dec:0}
+};
+const LEVELS = {ok:'#2ecc71', info:'#3aa0ff', warn:'#f5a623', crit:'#ff4d4f'};
+const MAXTH = 5;
+
+const DEFAULT_CFG = () => ({
+  fs:1000, fmin:5, fmax:400,
+  s:{
+    vib:[{v:20,l:'info',m:'Slight vibration',sd:false},{v:60,l:'warn',m:'High vibration - inspect',sd:false},{v:120,l:'crit',m:'Critical vibration!',sd:true}],
+    temp:[{v:40,l:'info',m:'Warming up',sd:false},{v:60,l:'warn',m:'Running hot',sd:false},{v:80,l:'crit',m:'Overheating!',sd:true}],
+    rpm:[{v:1500,l:'warn',m:'Speed high',sd:false},{v:2500,l:'crit',m:'Overspeed!',sd:true}]
+  }
+});
+
+let cfg = load('glyph_cfg') || DEFAULT_CFG();
+let edit = JSON.parse(JSON.stringify(cfg.s));
+let tab = 'vib';
+let transport = null, connected = false;
+const hist = {vib:[],temp:[],rpm:[]};
+const HMAX = 150;
+
+function load(k){ try{return JSON.parse(localStorage.getItem(k))}catch{return null} }
+function save(k,v){ try{localStorage.setItem(k,JSON.stringify(v))}catch{} }
+function log(t){ const d=$('#log'); d.textContent += new Date().toLocaleTimeString()+'  '+t+'\n'; d.scrollTop=d.scrollHeight; if(d.textContent.length>20000) d.textContent=d.textContent.slice(-10000); }
+function toast(t){ const e=$('#toast'); e.textContent=t; e.style.display='block'; clearTimeout(toast.t); toast.t=setTimeout(()=>e.style.display='none',2800); }
+
+/* ---------------- threshold evaluation ---------------- */
+function evaluate(key, value){
+  let hit=null;
+  for(const th of [...cfg.s[key]].sort((a,b)=>a.v-b.v)) if(value>=th.v) hit=th;
+  return hit;
+}
+
+/* ---------------- incoming messages ---------------- */
+let lineBuf='';
+function feed(txt){
+  lineBuf += txt;
+  let i;
+  while((i=lineBuf.indexOf('\n'))>=0){
+    const line=lineBuf.slice(0,i).trim(); lineBuf=lineBuf.slice(i+1);
+    if(line) handleLine(line);
+  }
+  if(lineBuf.length>8000) lineBuf='';
+}
+function handleLine(line){
+  let m; try{ m=JSON.parse(line) }catch{ log('? '+line.slice(0,80)); return; }
+  if(m.t==='d') onData(m);
+  else if(m.t==='cfg') onCfg(m);
+  else if(m.t==='ack') log('device: ok ('+(m.cmd||'')+')');
+  else if(m.t==='err') { log('device error: '+(m.msg||'')); toast('Device: '+(m.msg||'error')); }
+}
+function onCfg(m){
+  const n = DEFAULT_CFG();
+  cfg = { fs:m.fs??n.fs, fmin:m.fmin??n.fmin, fmax:m.fmax??n.fmax, s:{vib:[],temp:[],rpm:[]} };
+  for(const k of Object.keys(cfg.s)) cfg.s[k] = ((m.s&&m.s[k])||[]).slice(0,MAXTH).map(t=>({v:+t.v,l:t.l||'warn',m:t.m||'',sd:!!t.sd}));
+  edit = JSON.parse(JSON.stringify(cfg.s));
+  save('glyph_cfg',cfg);
+  $('#fs').value=cfg.fs; $('#fmin').value=cfg.fmin; $('#fmax').value=cfg.fmax;
+  renderEditor(); fftHint(); log('Configuration received from device');
+}
+
+function setCard(key, value, extraOk=true){
+  const th = evaluate(key,value);
+  const col = th ? LEVELS[th.l]||LEVELS.warn : LEVELS.ok;
+  $('#c-'+key).style.setProperty('--c',col);
+  $('#p-'+key).style.setProperty('--c',col);
+  $('#p-'+key).textContent = th ? th.l.toUpperCase() : 'NORMAL';
+  $('#m-'+key).textContent = th ? th.m : 'Within normal range';
+}
+function onData(m){
+  if(typeof m.f==='number'){ $('#v-vib').textContent=m.f.toFixed(1); setCard('vib',m.f); push('vib',m.f);
+    $('#s-vib').textContent = (m.a!=null?'Amplitude: '+m.a.toFixed(3)+' g · ':'')+(m.mpu===false?'MPU6050 not found':'Window '+cfg.fmin+'–'+cfg.fmax+' Hz @ '+cfg.fs+' Hz'); }
+  if(typeof m.T==='number'){ $('#v-temp').textContent=m.T.toFixed(1); setCard('temp',m.T); push('temp',m.T);
+    $('#s-temp').textContent = m.bmp===false?'BMP280 not found':''; }
+  if(typeof m.r==='number'){ const a=Math.abs(m.r); $('#v-rpm').textContent=a.toFixed(0); setCard('rpm',a); push('rpm',a);
+    const d = m.dir>0?'Clockwise ↻':m.dir<0?'Counter-clockwise ↺':'Stopped';
+    $('#s-rpm').textContent='Direction: '+d;
+    const sp=$('#spin'); if(a>0.5){ sp.classList.add('run'); sp.style.animationDuration=Math.max(0.15,Math.min(8,60/a))+'s'; sp.style.animationDirection=m.dir<0?'reverse':'normal'; } else sp.classList.remove('run'); }
+  if(typeof m.off==='boolean') setSd(m.off);
+  drawAll();
+}
+function setSd(off){ const e=$('#sdstate'); e.textContent=off?'SHUT DOWN (GPIO HIGH)':'Running (GPIO LOW)'; e.style.color=off?'var(--crit)':'var(--ok)'; }
+function push(k,v){ hist[k].push(v); if(hist[k].length>HMAX) hist[k].shift(); }
+
+/* ---------------- charts ---------------- */
+function drawAll(){ for(const k of Object.keys(SENS)) draw(k); }
+function draw(k){
+  const c=$('#g-'+k), x=c.getContext('2d'), W=c.width, H=c.height, d=hist[k];
+  x.clearRect(0,0,W,H);
+  if(d.length<2) return;
+  const ths=cfg.s[k];
+  let mx=Math.max(...d,...ths.map(t=>t.v))*1.1||1, mn=Math.min(0,...d);
+  const Y=v=>H-4-(v-mn)/(mx-mn)*(H-10);
+  for(const t of ths){ x.strokeStyle=(LEVELS[t.l]||'#888')+'88'; x.setLineDash([4,4]); x.beginPath(); x.moveTo(0,Y(t.v)); x.lineTo(W,Y(t.v)); x.stroke(); }
+  x.setLineDash([]); x.strokeStyle='#4cc9f0'; x.lineWidth=2; x.beginPath();
+  d.forEach((v,i)=>{ const px=i/(HMAX-1)*W+(W-(d.length-1)/(HMAX-1)*W); i?x.lineTo(px,Y(v)):x.moveTo(px,Y(v)); });
+  x.stroke();
+}
+
+/* ---------------- transports ---------------- */
+function send(obj){
+  if(!connected||!transport){ toast('Not connected - saved locally only'); return false; }
+  transport.send(JSON.stringify(obj)+'\n').catch(e=>{ log('send failed: '+e.message); });
+  return true;
+}
+
+class BleTransport{
+  async connect(){
+    if(!navigator.bluetooth) throw new Error('Web Bluetooth not supported. Use Chrome or Edge (desktop/Android).');
+    this.dev = await navigator.bluetooth.requestDevice({filters:[{namePrefix:'Glyph'}], optionalServices:[NUS]});
+    this.dev.addEventListener('gattserverdisconnected', ()=>onDrop('Bluetooth link lost'));
+    const srv = await this.dev.gatt.connect();
+    const svc = await srv.getPrimaryService(NUS);
+    this.rx = await svc.getCharacteristic(NUS_RX);
+    const tx = await svc.getCharacteristic(NUS_TX);
+    const dec = new TextDecoder();
+    tx.addEventListener('characteristicvaluechanged', e=>feed(dec.decode(e.target.value)));
+    await tx.startNotifications();
+    this.q = Promise.resolve();
+  }
+  send(text){
+    const bytes = new TextEncoder().encode(text);
+    this.q = this.q.then(async()=>{
+      for(let i=0;i<bytes.length;i+=20){
+        const ch=bytes.slice(i,i+20);
+        if(this.rx.writeValueWithoutResponse) await this.rx.writeValueWithoutResponse(ch); else await this.rx.writeValue(ch);
+      }
+    });
+    return this.q;
+  }
+  disconnect(){ try{ this.dev&&this.dev.gatt.connected&&this.dev.gatt.disconnect(); }catch{} }
+}
+class WsTransport{
+  connect(){
+    return new Promise((res,rej)=>{
+      let host=$('#host').value.trim(); if(!host) return rej(new Error('Enter the device IP address'));
+      if(!/:\d+$/.test(host)) host+=':81';
+      if(location.protocol==='https:') return rej(new Error('This page is on https; ws:// is blocked. Open the downloaded file locally instead.'));
+      const ws=this.ws=new WebSocket('ws://'+host+'/');
+      const t=setTimeout(()=>{ ws.close(); rej(new Error('Timed out connecting to '+host)); },6000);
+      ws.onopen=()=>{ clearTimeout(t); res(); };
+      ws.onerror=()=>{ clearTimeout(t); rej(new Error('WebSocket error - check IP / same network')); };
+      ws.onmessage=e=>feed(String(e.data)+'\n');
+      ws.onclose=()=>onDrop('WiFi link closed');
+    });
+  }
+  async send(text){ this.ws.send(text); }
+  disconnect(){ try{ this.ws&&this.ws.close(); }catch{} }
+}
+class DemoTransport{
+  async connect(){
+    this.t0=Date.now(); this.off=false; this.fs=cfg.fs;
+    this.timer=setInterval(()=>this.tick(),500);
+    setTimeout(()=>this.sendCfg(),100);
+  }
+  tick(){
+    const t=(Date.now()-this.t0)/1000;
+    const f=this.off?0:40+35*Math.sin(t/9)+Math.random()*4;
+    const T=this.off?25:45+25*Math.sin(t/30)+Math.random()*.4;
+    const r=this.off?0:1200+1500*Math.sin(t/13)+Math.random()*10;
+    feed(JSON.stringify({t:'d',f:Math.max(0,f),a:Math.abs(f)/500,T,r,dir:Math.abs(r)<5?0:(r>0?1:-1),off:this.off,mpu:true,bmp:true})+'\n');
+  }
+  sendCfg(){ feed(JSON.stringify({t:'cfg',...cfg})+'\n'); }
+  async send(text){
+    const m=JSON.parse(text);
+    if(m.cmd==='get_cfg') this.sendCfg();
+    else if(m.cmd==='set_cfg'){ cfg.s=m.s; this.sendCfg(); }
+    else if(m.cmd==='set_fft'){ Object.assign(cfg,{fs:m.fs,fmin:m.fmin,fmax:m.fmax}); this.sendCfg(); }
+    else if(m.cmd==='shutdown') this.off=true;
+    else if(m.cmd==='release') this.off=false;
+    feed(JSON.stringify({t:'ack',cmd:m.cmd})+'\n');
+  }
+  disconnect(){ clearInterval(this.timer); }
+}
+
+function setStatus(txt,state){ $('#status').textContent=txt; $('#dot').className='dot '+(state||''); }
+async function doConnect(){
+  const mode=$('#mode').value;
+  transport = new WsTransport();
+  setStatus('Connecting…','busy'); $('#btnConn').disabled=true; lineBuf='';
+  try{
+    await transport.connect();
+    connected=true; setStatus('Connected ('+mode.toUpperCase()+')','on');
+    $('#btnConn').textContent='Disconnect'; log('Connected via '+mode);
+    if(mode==='ws') save('glyph_host',$('#host').value);
+    send({cmd:'get_cfg'});
+  }catch(e){
+    log('Connect failed: '+e.message); toast(e.message); setStatus('Disconnected'); transport=null; connected=false;
+  }
+  $('#btnConn').disabled=false;
+}
+function doDisconnect(){ if(transport) transport.disconnect(); onDrop('Disconnected'); }
+function onDrop(why){
+  if(!connected && !transport) return;
+  connected=false; transport=null;
+  setStatus('Disconnected'); $('#btnConn').textContent='Connect'; log(why);
+  $('#spin').classList.remove('run');
+}
+
+/* ---------------- editor ---------------- */
+function renderTabs(){
+  $('#tabs').innerHTML='';
+  for(const k of Object.keys(SENS)){
+    const b=document.createElement('button'); b.textContent=SENS[k].name+' ('+edit[k].length+')';
+    if(k===tab) b.className='act'; b.onclick=()=>{tab=k; renderEditor();}; $('#tabs').appendChild(b);
+  }
+}
+function renderEditor(){
+  renderTabs();
+  const box=$('#thEditor'); box.innerHTML='';
+  const list=edit[tab];
+  if(!list.length) box.innerHTML='<p class="hint">No thresholds - the reading will always show NORMAL.</p>';
+  list.forEach((t,i)=>{
+    const r=document.createElement('div'); r.className='th';
+    const v=document.createElement('input'); v.type='number'; v.step='any'; v.value=t.v; v.title='Value ('+SENS[tab].unit+')';
+    v.onchange=()=>{ t.v=parseFloat(v.value)||0; };
+    const l=document.createElement('select');
+    for(const k of Object.keys(LEVELS)){ const o=document.createElement('option'); o.value=k; o.textContent=k==='ok'?'OK':k==='info'?'Info':k==='warn'?'Warning':'Critical'; if(t.l===k) o.selected=true; l.appendChild(o); }
+    l.onchange=()=>{ t.l=l.value; };
+    const m=document.createElement('input'); m.type='text'; m.maxLength=40; m.value=t.m; m.placeholder='Message'; m.parentElement; m.oninput=()=>{ t.m=m.value; };
+    const mc=document.createElement('div'); mc.className='msgc'; mc.appendChild(m);
+    const sd=document.createElement('label'); sd.className='sd'; sd.style.flexDirection='row';
+    const cb=document.createElement('input'); cb.type='checkbox'; cb.checked=!!t.sd; cb.onchange=()=>{ t.sd=cb.checked; };
+    sd.append(cb,'Shutdown');
+    const del=document.createElement('button'); del.textContent='✕'; del.title='Remove'; del.onclick=()=>{ list.splice(i,1); renderEditor(); };
+    r.append(v,l,mc,sd,del); box.appendChild(r);
+  });
+  $('#btnAdd').disabled = list.length>=MAXTH;
+}
+function sanitize(){
+  const out={};
+  for(const k of Object.keys(edit)) out[k]=edit[k].slice(0,MAXTH).map(t=>({v:+t.v||0,l:t.l,m:String(t.m||'').slice(0,40),sd:!!t.sd})).sort((a,b)=>a.v-b.v);
+  return out;
+}
+function fftValues(){ return {fs:+$('#fs').value, fmin:+$('#fmin').value, fmax:+$('#fmax').value}; }
+function fftHint(){
+  const f=fftValues(); const N=512;
+  $('#fftHint').textContent='FFT size 512 → resolution '+(f.fs/N).toFixed(2)+' Hz/bin, max measurable frequency '+(f.fs/2)+' Hz (Nyquist).';
+}
+
+/* ---------------- wiring ---------------- */
+$('#btnConn').onclick=()=> connected?doDisconnect():doConnect();
+$('#mode').onchange=()=>{ $('#host').style.display=$('#mode').value==='ws'?'':'none'; save('glyph_mode',$('#mode').value); };
+$('#btnAdd').onclick=()=>{ if(edit[tab].length<MAXTH){ const last=edit[tab].at(-1); edit[tab].push({v:last?last.v*1.2:10,l:'warn',m:'New threshold',sd:false}); renderEditor(); } };
+$('#btnSave').onclick=()=>{
+  cfg.s=sanitize(); edit=JSON.parse(JSON.stringify(cfg.s)); save('glyph_cfg',cfg); renderEditor(); drawAll();
+  if(send({cmd:'set_cfg',s:cfg.s})) toast('Thresholds sent to device'); else toast('Thresholds saved locally');
+};
+$('#btnDefaults').onclick=()=>{ edit=DEFAULT_CFG().s; renderEditor(); toast('Defaults loaded - press Save to apply'); };
+$('#btnFft').onclick=()=>{
+  const f=fftValues();
+  if(!(f.fs>=100&&f.fs<=2000)) return toast('Sampling rate must be 100–2000 Hz');
+  if(!(f.fmin>=0&&f.fmax>f.fmin&&f.fmax<=f.fs/2)) return toast('Window must satisfy 0 ≤ min < max ≤ fs/2');
+  Object.assign(cfg,f); save('glyph_cfg',cfg); fftHint();
+  send({cmd:'set_fft',...f})&&toast('FFT settings sent');
+};
+['fs','fmin','fmax'].forEach(i=>$('#'+i).oninput=fftHint);
+$('#btnShutdown').onclick=()=>{ if(!connected) return toast('Not connected'); $('#dlg').showModal(); };
+$('#dlgNo').onclick=()=>$('#dlg').close();
+$('#dlgYes').onclick=()=>{ $('#dlg').close(); send({cmd:'shutdown'}); log('Shutdown command sent'); };
+$('#btnRelease').onclick=()=>{ if(send({cmd:'release'})) log('Release command sent'); };
+
+/* init */
+$('#host').value=load('glyph_host')||'192.168.4.1';
+$('#mode').value='ws';
+$('#mode').onchange();
+$('#fs').value=cfg.fs; $('#fmin').value=cfg.fmin; $('#fmax').value=cfg.fmax;
+fftHint(); renderEditor(); setSd(false); $('#sdstate').textContent='unknown'; $('#sdstate').style.color='';
+log('Ready. Pick a connection type and press Connect (try Demo first).');
+</script>
+</body>
+</html>
