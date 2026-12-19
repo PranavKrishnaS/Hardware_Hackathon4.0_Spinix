@@ -337,5 +337,4 @@ The board broadcasts this message twice per second:
 | [`images/`](images/) | Photos of the build, testing and web interface |
 
 ## License
-
 Add your license here (for example MIT) and a `LICENSE` file to the repository.
