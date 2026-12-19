@@ -19,15 +19,16 @@ A low-cost, wireless condition monitor for rotating machinery. An **ESP32-C5 (Gl
 6. [PCB design files](#pcb-design-files)
 7. [Enclosure (CAD)](#enclosure-cad)
 8. [Build and flash instructions](#build-and-flash-instructions)
-9. [Using the dashboard](#using-the-dashboard)
-10. [Configuration and commands](#configuration-and-commands)
-11. [Data format](#data-format)
-12. [Project gallery](#project-gallery)
-13. [Troubleshooting](#troubleshooting)
-14. [Current limitations](#current-limitations)
-15. [Future scope](#future-scope)
-16. [Repository layout](#repository-layout)
-17. [License](#license)
+9. [Firmware generation (FirmGen)](#firmware-generation-firmgen)
+10. [Using the dashboard](#using-the-dashboard)
+11. [Configuration and commands](#configuration-and-commands)
+12. [Data format](#data-format)
+13. [Project gallery](#project-gallery)
+14. [Troubleshooting](#troubleshooting)
+15. [Current limitations](#current-limitations)
+16. [Future scope](#future-scope)
+17. [Repository layout](#repository-layout)
+18. [License](#license)
 
 ---
 
@@ -190,6 +191,18 @@ See the [schematic](PCB/schematic.jpeg) for the complete circuit.
 
 ![Assembled and soldered PCB](images/pcbsoldered.jpeg)
 
+## Firmware generation (FirmGen)
+
+The [`FirmGen/`](FirmGen/) folder holds the exported chat conversations used to develop the firmware and dashboard. They record the prompts, design decisions and iterations behind [`Code/firmware.ino`](Code/firmware.ino) and [`Code/Glyph_C5_WiFi_Dashboard.html`](Code/Glyph_C5_WiFi_Dashboard.html), and are included for reference and reproducibility.
+
+| File | Description |
+|------|-------------|
+| [`chat-3351980d-af09-4f74-9a2d-b298171ba591.html`](FirmGen/chat-3351980d-af09-4f74-9a2d-b298171ba591.html) | Chat log 1 |
+| [`chat-4c671107-527e-4928-bdd9-a5d5c01b57ad.html`](FirmGen/chat-4c671107-527e-4928-bdd9-a5d5c01b57ad.html) | Chat log 2 |
+| [`chat-9af37597-0650-46f0-8de5-b8186ee517ac.html`](FirmGen/chat-9af37597-0650-46f0-8de5-b8186ee517ac.html) | Chat log 3 |
+
+The chats are standalone HTML exports. GitHub shows HTML files as source code, so download a file and open it in a browser to read it.
+
 ## Using the dashboard
 
 1. Make sure your PC or phone is on the **same network** as the board (or on the `Glyph-C5` network).
@@ -298,6 +311,10 @@ The board broadcasts this message twice per second:
 ├── Code/
 │   ├── firmware.ino                  # ESP32-C5 firmware
 │   └── Glyph_C5_WiFi_Dashboard.html  # Browser dashboard
+├── FirmGen/
+│   ├── chat-3351980d-af09-4f74-9a2d-b298171ba591.html
+│   ├── chat-4c671107-527e-4928-bdd9-a5d5c01b57ad.html
+│   └── chat-9af37597-0650-46f0-8de5-b8186ee517ac.html
 ├── images/
 │   ├── enclosed.jpeg
 │   ├── pcbsoldered.jpeg
@@ -316,6 +333,7 @@ The board broadcasts this message twice per second:
 | [`Code/`](Code/) | Firmware and dashboard |
 | [`PCB/`](PCB/) | Schematic, layout, 3D view and project archive |
 | [`CAD/`](CAD/) | Enclosure drawings and assembly viewer |
+| [`FirmGen/`](FirmGen/) | Chat logs from the firmware and dashboard generation process |
 | [`images/`](images/) | Photos of the build, testing and web interface |
 
 ## License
